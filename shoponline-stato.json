@@ -1,6 +1,6 @@
 {
   "attivo": true,
-  "last_update_id": 58940427,
+  "last_update_id": 58940428,
   "mod": null,
   "richieste": [
     {
@@ -12,6 +12,6 @@
       "solo_acquisto": false
     }
   ],
-  "ultimo_giro": "2026-12-01T16:25",
-  "ultimo_post_id": 70383
+  "ultimo_giro": "2026-12-01T16:33",
+  "ultimo_post_id": 70386
 }
