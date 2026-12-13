@@ -143,6 +143,7 @@ def invia(testo: str, chat_id: str | int) -> None:
         chat_id=chat_id,
         text=testo,
         disable_web_page_preview=True,
+        reply_markup={"remove_keyboard": True},
     )
 
 
@@ -453,6 +454,16 @@ def comando_test() -> int:
     return 0
 
 
+def comando_pulisci() -> int:
+    chat = trova_chat_id()
+    if not chat:
+        log("Nessuna chat trovata: apri il bot su Telegram e premi /start, poi riprova.")
+        return 1
+    invia("🎬 Bot ripulito: i vecchi pulsanti shop sono stati rimossi. Ti avviso solo per le novità sui film d'animazione.", chat)
+    log(f"Tastiera rimossa per la chat {chat}.")
+    return 0
+
+
 def comando_chat_id() -> int:
     chat = trova_chat_id()
     if not chat:
@@ -530,6 +541,7 @@ def main(argv: list[str]) -> int:
     gruppo.add_argument("--once", action="store_true", help="un giro e invio (default)")
     gruppo.add_argument("--dry-run", action="store_true", help="un giro senza inviare")
     gruppo.add_argument("--test", action="store_true", help="messaggio di prova")
+    gruppo.add_argument("--pulisci", action="store_true", help="rimuove la vecchia tastiera shop dalla chat")
     gruppo.add_argument("--chat-id", action="store_true", help="mostra l'id della chat")
     gruppo.add_argument("--loop", action="store_true", help="resta acceso con comandi e digest")
     args = parser.parse_args(argv)
@@ -537,6 +549,8 @@ def main(argv: list[str]) -> int:
     if not TELEGRAM_TOKEN:
         log("Manca TELEGRAM_TOKEN: impostalo nelle variabili d'ambiente.")
         return 2
+    if args.pulisci:
+        return comando_pulisci()
     if args.test:
         return comando_test()
     if args.chat_id:
