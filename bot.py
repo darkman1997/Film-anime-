@@ -333,7 +333,60 @@ def componi_messaggio(oggi: date, novo_cinema: list, novo_streaming: list) -> st
     return testo
 
 
-def prepara(oggi: date) -> tuple[str, dict, int, int]:
+def accorcia(testo: str, limite: int = 700) -> str:
+    testo = " ".join((testo or "").split())
+    if len(testo) <= limite:
+        return testo
+    return testo[:limite].rsplit(" ", 1)[0].rstrip(",;:") + "…"
+
+
+def scheda_film(voce: dict, sezione: str, oggi: date) -> str:
+    anno = f" ({voce['anno']})" if voce.get("anno") else ""
+    righe = [f"🎬 {voce['titolo']}{anno}"]
+    if sezione == "cinema":
+        if voce.get("data") == oggi.isoformat():
+            righe.append("🍿 Al cinema da oggi")
+        elif voce.get("data"):
+            righe.append(f"🍿 Al cinema dal {data_italiana(voce['data'])}")
+        else:
+            righe.append("🍿 Al cinema")
+    else:
+        dove = ", ".join(voce.get("piattaforme") or []) or "streaming"
+        righe.append(f"📺 In streaming su {dove}")
+    trama = accorcia(voce.get("trama") or "")
+    if trama:
+        righe.append("")
+        righe.append(trama)
+    return "\n".join(righe)
+
+
+def invia_film(voce: dict, sezione: str, oggi: date, chat_id: str | int) -> None:
+    scheda = scheda_film(voce, sezione, oggi)
+    locandina = voce.get("locandina") or ""
+    if locandina:
+        try:
+            telegram(
+                "sendPhoto",
+                chat_id=chat_id,
+                photo=f"https://image.tmdb.org/t/p/w500{locandina}",
+                caption=scheda[:1024],
+                reply_markup={"remove_keyboard": True},
+            )
+            return
+        except RuntimeError as e:
+            log(f"  locandina non inviata per {voce.get('titolo')}: {e}")
+    invia(scheda, chat_id)
+
+
+def invia_digest(oggi: date, novo_cinema: list, novo_streaming: list, chat_id: str | int) -> None:
+    invia(f"🎬 Novità animate — {data_italiana(oggi.isoformat())}", chat_id)
+    for voce in novo_cinema:
+        invia_film(voce, "cinema", oggi, chat_id)
+    for voce in novo_streaming:
+        invia_film(voce, "streaming", oggi, chat_id)
+
+
+def prepara(oggi: date) -> tuple[str, dict, list, list]:
     """Raccoglie le novità, aggiorna lo stato e restituisce il messaggio."""
     stato = carica_stato()
     oggi_iso = oggi.isoformat()
@@ -368,6 +421,8 @@ def prepara(oggi: date) -> tuple[str, dict, int, int]:
             "titolo_orig": titolo_orig,
             "anno": rel[:4],
             "data": rel,
+            "trama": (film.get("overview") or "").strip(),
+            "locandina": film.get("poster_path") or "",
         })
         stato["cinema"][VERSIONE_CINEMA + mid] = oggi_iso
         segna_titolo(titolo, titolo_orig, oggi_iso, stato)
@@ -396,6 +451,8 @@ def prepara(oggi: date) -> tuple[str, dict, int, int]:
             "anno": (film.get("release_date") or "")[:4],
             "piattaforme": nomi,
             "link": link,
+            "trama": (film.get("overview") or "").strip(),
+            "locandina": film.get("poster_path") or "",
         })
         segna_titolo(titolo, titolo_orig, oggi_iso, stato)
         if len(novo_streaming) >= 12:
@@ -403,9 +460,9 @@ def prepara(oggi: date) -> tuple[str, dict, int, int]:
     log(f"  {len(novo_streaming)} novità in streaming")
 
     if not novo_cinema and not novo_streaming:
-        return "", stato, 0, 0
+        return "", stato, [], []
 
-    return componi_messaggio(oggi, novo_cinema, novo_streaming), stato, len(novo_cinema), len(novo_streaming)
+    return componi_messaggio(oggi, novo_cinema, novo_streaming), stato, novo_cinema, novo_streaming
 
 
 # --------------------------------------------------------------------------
@@ -415,7 +472,7 @@ def prepara(oggi: date) -> tuple[str, dict, int, int]:
 def comando_once(dry_run: bool = False) -> int:
     oggi = date.today()
     try:
-        testo, stato, n_cinema, n_streaming = prepara(oggi)
+        testo, stato, novo_cinema, novo_streaming = prepara(oggi)
     except RuntimeError as e:
         log("ERRORE:", e)
         return 1
@@ -438,9 +495,12 @@ def comando_once(dry_run: bool = False) -> int:
     if not chat:
         log("Nessuna chat trovata: scrivi /start al bot una volta, poi riprova.")
         return 1
-    invia(testo, chat)
+    if novo_cinema or novo_streaming:
+        invia_digest(oggi, novo_cinema, novo_streaming, chat)
+    else:
+        invia(testo, chat)
     salva_stato(stato)
-    log(f"Inviato a {chat}: {n_cinema} novità cinema, {n_streaming} streaming.")
+    log(f"Inviato a {chat}: {len(novo_cinema)} novità cinema, {len(novo_streaming)} streaming.")
     return 0
 
 
@@ -542,9 +602,9 @@ def comando_loop() -> int:
             ultimo_giorno = oggi
             try:
                 chat = trova_chat_id()
-                testo, stato, _, _ = prepara(oggi)
+                testo, stato, novo_cinema, novo_streaming = prepara(oggi)
                 if testo and chat:
-                    invia(testo, chat)
+                    invia_digest(oggi, novo_cinema, novo_streaming, chat)
                     salva_stato(stato)
                     log("Digest giornaliero inviato.")
                 elif testo:
