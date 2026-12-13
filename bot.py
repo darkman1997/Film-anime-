@@ -459,8 +459,30 @@ def comando_pulisci() -> int:
     if not chat:
         log("Nessuna chat trovata: apri il bot su Telegram e premi /start, poi riprova.")
         return 1
-    invia("🎬 Bot ripulito: i vecchi pulsanti shop sono stati rimossi. Ti avviso solo per le novità sui film d'animazione.", chat)
-    log(f"Tastiera rimossa per la chat {chat}.")
+    try:
+        prima = telegram("getMyCommands") or []
+        log(f"Comandi nel menu prima della pulizia: {[c.get('command') for c in prima]}")
+    except RuntimeError as e:
+        log("Impossibile leggere i comandi attuali:", e)
+    for parametri in (
+        {},
+        {"language_code": "it"},
+        {"scope": {"type": "all_private_chats"}},
+        {"scope": {"type": "all_private_chats"}, "language_code": "it"},
+        {"scope": {"type": "chat", "chat_id": int(chat)}},
+        {"scope": {"type": "chat", "chat_id": int(chat)}, "language_code": "it"},
+    ):
+        try:
+            telegram("deleteMyCommands", **parametri)
+        except RuntimeError as e:
+            log("deleteMyCommands non riuscito per", parametri, ":", e)
+    try:
+        dopo = telegram("getMyCommands") or []
+        log(f"Comandi nel menu dopo la pulizia: {[c.get('command') for c in dopo]}")
+    except RuntimeError as e:
+        log("Impossibile verificare i comandi dopo la pulizia:", e)
+    invia("🎬 Menu ripulito: i vecchi comandi shop sono stati rimossi. Ti avviso solo per le novità sui film d'animazione.", chat)
+    log(f"Tastiera e menu comandi rimossi per la chat {chat}.")
     return 0
 
 
