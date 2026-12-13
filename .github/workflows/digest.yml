@@ -5,6 +5,14 @@ on:
   schedule:
     - cron: "25 10 * * *"
   workflow_dispatch:
+    inputs:
+      azione:
+        description: "digest = novità film, pulisci = rimuovi tastiera shop"
+        type: choice
+        options:
+          - digest
+          - pulisci
+        default: digest
 
 permissions:
   contents: write
@@ -23,7 +31,13 @@ jobs:
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
-        run: python bot.py --once
+          AZIONE: ${{ inputs.azione }}
+        run: |
+          if [ "$AZIONE" = "pulisci" ]; then
+            python bot.py --pulisci
+          else
+            python bot.py --once
+          fi
       - name: Salva lo stato
         if: always()
         run: |
